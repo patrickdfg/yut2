@@ -20,10 +20,10 @@ const SL = 2.0; // 윷가락 길이
 const SR = 0.235; // 윷가락 반지름
 const WATER_Y = -1.55;
 const GOAL_POS = [0, 1.15, -6.46];
-const DOCK_POS = [[-6.85, 2.25], [6.85, 2.25], [6.85, -2.25], [-6.85, -2.25]];
+const DOCK_POS = [[-6.85, 3.6], [6.85, -0.85], [6.85, -3.55], [-6.85, 0.8]];
 const DOCK_TOP = 0.12;
 const DOCK_SLOTS = [[-0.3, -0.27], [0.3, -0.27], [-0.3, 0.27], [0.3, 0.27]];
-const DEFAULT_PITCH = 1.08; // 판 윗면을 내려다보는 각도 (측면 노출 최소)
+const DEFAULT_PITCH = 1.13; // 판 윗면을 내려다보는 각도 (측면 노출 최소)
 const BOARD_LOOK = V(0, 0.25, 0.15);
 
 const ease = {
@@ -48,7 +48,7 @@ export function createScene(canvas) {
   function sizeRenderer(w, h) {
     lastDpr = window.devicePixelRatio || 1;
     const ratio = Math.min(Math.max(1, lastDpr), 3, Math.sqrt(8294400 / (w * h)));
-    renderer.setDrawingBufferSize(w, h, ratio);
+    renderer.setDrawingBufferSize(Math.round(w * ratio), Math.round(h * ratio), 1);
   }
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T3.PCFSoftShadowMap;
@@ -310,6 +310,8 @@ export function createScene(canvas) {
 
   /* ---------------------------------------------------------------- board */
   const pearl = makeCanvas(256, 256, (x) => {
+    x.fillStyle = '#fcf5dc'; x.fillRect(0, 0, 256, 256);
+    x.globalAlpha = 0.33;
     for (let i = 0; i < 900; i++) {
       const a = rnd(256), b = rnd(256), r = rnd(8, 26);
       x.fillStyle = `hsl(${[165, 185, 205, 318, 48, 280][i % 6] + rnd(20)} ${rnd(60, 95)}% ${rnd(68, 90)}%)`;
@@ -455,8 +457,12 @@ export function createScene(canvas) {
   const nodeGroup = new T3.Group();
   floatGroup.add(nodeGroup);
   const pearlPlain = makeTex(128, 128, (x, w) => {
-    const P = x.createPattern(pearl, 'repeat');
-    x.fillStyle = P; x.fillRect(0, 0, w, w);
+    const enamel = x.createRadialGradient(w * 0.38, w * 0.32, 0, w / 2, w / 2, w / 2);
+    enamel.addColorStop(0, '#fffdf5'); enamel.addColorStop(0.7, '#f7efd9'); enamel.addColorStop(1, '#bc9350');
+    x.fillStyle = enamel; x.fillRect(0, 0, w, w);
+    x.globalAlpha = 0.25;
+    x.fillStyle = x.createPattern(pearl, 'repeat'); x.fillRect(0, 0, w, w);
+    x.globalAlpha = 1;
     x.lineWidth = 10; x.strokeStyle = '#caa24a'; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 9, 0, 7); x.stroke();
   });
   const nodeGold = std({ color: '#e0a63a', metalness: 0.95, roughness: 0.3, envMapIntensity: 0.9 });
@@ -1557,7 +1563,7 @@ export function createScene(canvas) {
   function rebuildFramePts(activeTeams) {
     cam.activeTeams = activeTeams;
     const pts = [];
-    const PB = 5.7;
+    const PB = 5.63;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { pts.push(V(sx * PB, 0.6, sz * PB)); pts.push(V(sx * PB, -1.02, sz * PB)); pts.push(V(sx * 4.98, 0.9, sz * 4.98)); }
     // 멍석은 던질 때만 보여주므로 평소 화면 맞춤에서 제외한다.
 
@@ -1585,11 +1591,7 @@ export function createScene(canvas) {
     camera.updateProjectionMatrix();
     const yaw = cam.yawT, pitch = Math.min(1.42, cam.pitchT + tallExtra());
     const dir = V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    let { l, t, r, b } = cam.insets;
-    if (!tall && w >= 1020 && h >= 620 && !document.getElementById('teams').hidden) {
-      l = document.getElementById('teams').getBoundingClientRect().right + 8;
-      r = document.getElementById('ctl').getBoundingClientRect().left - 8;
-    }
+    const { l, t, r, b } = cam.insets;
     const rw = Math.max(80, r - l), rh = Math.max(80, b - t);
     const measure = (dist) => {
       camera.position.copy(BOARD_LOOK).addScaledVector(dir, dist);
@@ -1706,7 +1708,7 @@ export function createScene(canvas) {
   let frameHook = null;
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000) || 0);
+    const dt = last ? clamp((now - last) / 1000, 0, 0.18) : 0;
     last = now;
     clock += dt;
 
@@ -1815,10 +1817,11 @@ export function createScene(canvas) {
     const zoomF = cam.zoom * (1 + (cine.zoom - 1) * cine.mix) * (1 + cam.punch);
     // 멍석 확대는 사용자가 지정한 말판 확대율과 별도로 맞춘다.
     const throwing = cine.focus.z > MAT_Z - 1 ? cine.mix : 0;
-    const throwDist = Math.max(5.7 * h / Math.max(1, cam.insets.r - cam.insets.l),
-      6.5 * h / Math.max(1, cam.insets.b - cam.insets.t)) / (2 * Math.tan(camera.fov * Math.PI / 360));
+    const throwDist = Math.max(6.3 * h / Math.max(1, cam.insets.r - cam.insets.l),
+      8.2 * h / Math.max(1, cam.insets.b - cam.insets.t)) / (2 * Math.tan(camera.fov * Math.PI / 360));
     const dist = lerp(cam.fitDist / zoomF, throwDist, throwing);
-    const dir = tmpDir.set(Math.sin(cam.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(cam.yaw) * Math.cos(pitch));
+    const yaw = cam.yaw * (1 - throwing);
+    const dir = tmpDir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     camera.position.copy(look).addScaledVector(dir, dist);
     if (cam.shake > 0.001) {
       camera.position.x += rnd(-1, 1) * cam.shake;
