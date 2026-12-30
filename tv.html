@@ -1,0 +1,177 @@
+<!-- 30명이 한 화면으로 함께 보는 TV용 윷놀이 -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>윷놀이 3D TV — 황혼의 나전 윷판</title>
+<meta name="description" content="Three.js로 만든 역동적인 3D 윷놀이. 황혼의 물결 위 나전칠기 윷판에서 사신(청룡·주작·백호·현무) 말이 윷가락을 던져 달리고, 경천섬·황금천국·음부·월명동 신앙 특수 칸이 길을 연다. 컴퓨터 윷과 실제 윷 모드, 2~4팀, 업기·잡기·지름길·빽도·특수 칸 배치 설정.">
+<meta name="theme-color" content="#0a2230">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Dokdo&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="tv.css">
+<script type="importmap">
+{
+  "imports": {
+    "./scene.js": "./scene-tv.js",
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="cv" aria-label="윷판 3D 화면"></canvas>
+
+<!-- 연출 레이어 -->
+<div id="fx" aria-hidden="true">
+  <div id="banner" role="status"><span id="bnIc"></span><div><b id="bnT"></b><i id="bnS"></i></div></div>
+  <div id="big"><b></b><em></em></div>
+</div>
+<div id="toast" role="status"></div>
+
+<!-- 상단 버튼 -->
+<nav id="bar" aria-label="메뉴">
+  <button id="bView" title="시점 초기화" aria-label="시점 초기화">⟲</button>
+  <button id="bRule">규칙</button>
+  <button id="bSpecial" hidden><span class="lf">특수 칸</span><span class="ls">특수</span></button>
+  <button id="bUndo" hidden disabled><span class="lf">되돌리기</span><span class="ls">되돌림</span></button>
+  <button id="bSnd"><span class="lf">소리 전체</span><span class="ls">전체</span></button>
+  <button id="bNew" hidden><span class="lf">새 게임</span><span class="ls">새판</span></button>
+</nav>
+
+<!-- 팀 현황 -->
+<div id="teams" hidden></div>
+
+<!-- 조작부 -->
+<div id="ctl" hidden>
+  <p id="say" role="status">윷을 던져 주세요</p>
+  <div id="chips" role="group" aria-label="남은 윷 결과"></div>
+  <div id="acts">
+    <button id="discard" hidden>이 윷 버리기</button>
+    <div id="realRes" hidden></div>
+    <button id="go" aria-label="윷 던지기">
+      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+        <circle r="50" fill="#f7f1e1"/>
+        <g id="tae"></g>
+        <circle r="47" fill="none" stroke="#1c1210" stroke-width="3" stroke-dasharray="2 5.4"/>
+      </svg>
+      <span id="goTxt">던지기</span>
+    </button>
+  </div>
+</div>
+
+<!-- 설정 화면 (처음 시작 / 새 게임) -->
+<section id="setup" aria-label="게임 설정">
+  <form id="fm" novalidate>
+    <header class="st-head">
+      <h1>윷놀이 <em>3D · TV</em></h1>
+      <p>황혼의 물결 위 나전 윷판, 신앙 특수 칸을 밟으며 달려라</p>
+    </header>
+
+    <div class="grp">
+      <span class="grp-t">윷 던지기 방식</span>
+      <div class="seg seg-wide" id="modeSeg">
+        <label><input type="radio" name="mode" value="digital" checked><span>🎲 컴퓨터 윷</span></label>
+        <label><input type="radio" name="mode" value="real"><span>🖐️ 실제 윷</span></label>
+      </div>
+      <p class="hint" id="modeHint">버튼을 누르고 있으면 힘이 모이고, 떼면 3D 윷가락이 튀어 오릅니다.</p>
+    </div>
+
+    <div class="grp two">
+      <div>
+        <span class="grp-t">팀 수</span>
+        <div class="seg" id="cntSeg"></div>
+      </div>
+      <div>
+        <span class="grp-t">팀당 말</span>
+        <div class="seg" id="pcSeg"></div>
+      </div>
+    </div>
+
+    <div class="grp">
+      <span class="grp-t">팀 이름</span>
+      <div id="names"></div>
+    </div>
+
+    <div class="grp">
+      <div class="grp-h">
+        <span class="grp-t">특수 칸 위치</span>
+        <div class="mini">
+          <button type="button" id="spDef">기본 위치</button>
+          <button type="button" id="spRnd">랜덤 배치</button>
+        </div>
+      </div>
+      <div id="spRows"></div>
+      <p class="hint">칸을 고르면 특수 칸이 그 자리로 옮겨집니다. 다른 특수 칸이 있는 칸을 고르면 서로 자리를 바꿉니다. 첫 말이 출발하면 잠기고, 되돌리기로 모두 대기석에 돌아오면 다시 열립니다.</p>
+    </div>
+
+    <div class="st-foot">
+      <button type="button" id="spBack" hidden>돌아가기</button>
+      <button type="submit" id="start">놀이 시작</button>
+    </div>
+  </form>
+</section>
+
+<!-- 규칙 -->
+<dialog id="rule">
+  <h2>윷놀이 규칙</h2>
+  <div class="yt" id="yt"></div>
+  <ul>
+    <li>윷가락을 던져 <b>빽도·도·개·걸·윷·모</b>가 나오면 그만큼 말을 옮깁니다. 윷이나 모가 나오면 한 번 더 던집니다.</li>
+    <li>말은 좌하단 <b>참먹이(0번)</b>에서 오른쪽(반시계 방향)으로 달립니다. 모서리 <b>5번·10번</b>이나 중앙 <b>방(20번)</b>에 닿으면 지름길로 갈 수 있습니다.</li>
+    <li>컴퓨터 윷 모드에서는 나온 결과로 갈 수 있는 <b>빛나는 칸</b>만 고를 수 있고, 결과가 여러 개면 결과 칩을 눌러 골라 씁니다.</li>
+    <li>실제 윷 모드에서는 직접 던진 결과(빽도~모)를 눌러 3D 윷가락에 보여 주고 그대로 옮깁니다.</li>
+    <li><b>빽도</b>는 한 칸 뒤로 갑니다. 뒤로 간 말은 또 빽도가 나오면 계속 뒤로 갑니다. 판 위에 말이 없거나 출발 직후면 쓸 수 없어 <b>이 윷 버리기</b>로 넘깁니다.</li>
+    <li>같은 편 말이 만나면 <b>업어</b> 함께 움직이고, 상대 말을 <b>잡으면</b> 그 말은 대기석으로 돌아가고 한 번 더 던집니다. (윷·모로 잡으면 추가 던지기는 윷·모가 준 한 번뿐입니다.)</li>
+    <li>한 바퀴 돌아 <b>0번을 지나쳐</b>야 말이 납니다. 말을 먼저 다 낸 팀이 이깁니다.</li>
+    <li><b>신앙 특수 칸</b>: 🏝️ 경천섬(한 번 쉬기) · ✨ 황금천국(앞으로 3칸) · 🕳️ 음부(뒤로 1칸) · 🪨 월명동(앞으로 2칸) — 밟으면 효과가 자동으로 펼쳐집니다.</li>
+    <li>화면을 끌어 시점을 돌리고, 휠·핀치로 확대/축소하며, ⟲ 버튼(또는 두 번 누르기)으로 시점을 되돌립니다.</li>
+  </ul>
+  <button type="button" data-x>닫기</button>
+</dialog>
+
+<!-- 특수 칸 설정 (게임 중) -->
+<dialog id="special">
+  <h2>특수 칸 위치</h2>
+  <p id="spLock" class="hint"></p>
+  <div id="spRows2"></div>
+  <div class="mini row2">
+    <button type="button" id="spDef2">기본 위치</button>
+    <button type="button" id="spRnd2">랜덤 배치</button>
+  </div>
+  <button type="button" data-x>닫기</button>
+</dialog>
+
+<!-- 승리 -->
+<dialog id="end">
+  <div class="trophy" aria-hidden="true">🏆</div>
+  <h2 id="eT">승리!</h2>
+  <p id="eS">모든 말이 무사히 완주했습니다.</p>
+  <button type="button" id="eOk">확인 (초기화)</button>
+</dialog>
+
+<p id="err" hidden><b>3D 화면을 시작하지 못했습니다.</b><br><span id="errMsg">인터넷 연결을 확인하고 새로고침해 주세요.</span></p>
+
+<script>
+  // 모듈·CDN(Three.js) 로딩 실패 안내
+  window.__yutReady = false;
+  window.__yutShowErr = function (msg) {
+    if (window.__yutReady) return;
+    var e = document.getElementById('err');
+    if (!e) return;
+    if (msg) document.getElementById('errMsg').textContent = msg;
+    e.hidden = false;
+  };
+  window.addEventListener('error', function (ev) {
+    var t = ev && ev.target;
+    if (t && t.tagName === 'SCRIPT') window.__yutShowErr('3D 모듈(Three.js)을 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.');
+  }, true);
+  setTimeout(function () {
+    if (!window.__yutReady) window.__yutShowErr('3D 화면(Three.js)을 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.');
+  }, 9000);
+</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

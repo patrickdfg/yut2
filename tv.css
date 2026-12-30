@@ -1,0 +1,25 @@
+/* TV에서 멀리서도 팀 이름과 윷 결과를 읽을 수 있도록 조정한다. */
+@media (min-width: 1020px) and (min-height: 620px) and (min-aspect-ratio: 11/10) {
+  #teams, #ctl { width: clamp(146px, 14vw, 32vh); }
+  #teams { top: 2.5vh; left: 1.1vw; gap: 1.35vh; }
+  .tm { gap: .55vw; padding: .9vh .55vw; border-radius: 1.5vh; opacity: .94; }
+  .tm.now { background: #fff7da; box-shadow: 0 0 0 .48vh #ffca39, 0 6px 24px #0008; }
+  .tm-ic { width: 3.15vw; height: 3.15vw; font-size: 1.85vw; }
+  .tm-b b { font-size: clamp(19px, 1.5vw, 3.5vh); }
+  .tm-b i { gap: .35vw; margin-top: .45vh; }
+  .tm s { width: 1vw; height: 1vw; }
+  #bar { top: 2vh; right: 1.1vw; max-width: 21vw; gap: .4vw; }
+  #bar button { height: max(34px, 4.6vh); padding: 0 .75vw; font-size: max(14px, 1.05vw); }
+  #ctl { right: 1.1vw; bottom: 3vh; gap: 1.5vh; }
+  #say { font-size: max(19px, 1.48vw); line-height: 1.3; padding: 1.4vh .7vw; background: #071d29ed; }
+  #acts { width: 100%; gap: 1.3vh; }
+  #realRes { gap: .5vw; }
+  #realRes button { height: 6.8vh; font-size: max(21px, 1.7vw); }
+  #chips { max-height: 23vh; overflow-y: auto; padding: 4px; }
+  #chips button, #discard { height: 5.2vh; font-size: max(16px, 1.2vw); }
+  #go { width: min(12vw, 19vh); height: min(12vw, 19vh); }
+  #go span { font-size: min(2.3vw, 3.8vh); }
+  #banner b { font-size: 3.5vh; }
+  #banner i, #toast { font: 400 max(18px, 2.45vh)/1.28 "Do Hyeon", sans-serif; }
+  #bnIc { font-size: 4.6vh; }
+}
