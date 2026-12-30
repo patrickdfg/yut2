@@ -1,0 +1,342 @@
+:root {
+  color-scheme: dark;
+  --sea: #0b2d3a;
+  --deep: #071c26;
+  --ink: #1b1210;
+  --pearl: #f7f1e1;
+  --gold: #f0bf4c;
+  --gold2: #ffd97a;
+  --red: #c92f1c;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: #0a2230;
+  color: var(--ink);
+  font: 16px/1.45 "Gowun Dodum", "Noto Sans KR", sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+#cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#cv:active { cursor: grabbing; }
+
+/* ---------- 연출 레이어 ---------- */
+#fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 30; }
+#banner {
+  --ac: var(--gold);
+  position: absolute; left: 50%; top: 13%;
+  transform: translate(-50%, -18px) scale(.92);
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 18px 9px 12px; border-radius: 18px;
+  background: rgba(10, 20, 28, .92);
+  border: 2px solid var(--ac);
+  color: #fff7e6;
+  opacity: 0; transition: opacity .22s, transform .3s cubic-bezier(.2, 1.5, .4, 1);
+  max-width: calc(100vw - 16px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .5), 0 0 22px -6px var(--ac);
+}
+#banner.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#bnIc { font-size: 30px; line-height: 1; flex-shrink: 0; }
+#banner b { display: block; font: 400 21px/1.12 "Do Hyeon", sans-serif; color: var(--ac); white-space: nowrap; }
+#banner i { display: block; font-style: normal; font-size: 13px; opacity: .94; margin-top: 2px; }
+
+#big {
+  --k: #fff;
+  position: absolute; left: 50%; top: 42%;
+  transform: translate(-50%, -50%);
+  text-align: center; white-space: nowrap; opacity: 0; pointer-events: none;
+}
+#big b {
+  display: block;
+  font: 400 clamp(104px, 27vmin, 250px)/.85 Dokdo, "Do Hyeon", cursive;
+  color: var(--k);
+  -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .45));
+}
+#big em {
+  display: inline-block; margin-top: 8px;
+  font: 400 clamp(17px, 3.6vmin, 30px)/1.3 "Do Hyeon", sans-serif; font-style: normal;
+  background: var(--pearl); color: var(--ink);
+  padding: 2px 18px; border-radius: 26px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+}
+#big.on { animation: slam 1.15s cubic-bezier(.2, 1.2, .3, 1) both; }
+@keyframes slam {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(3.2) rotate(-12deg); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(.92) rotate(-4deg); }
+  28%, 78% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-4deg); }
+  100% { opacity: 0; transform: translate(-50%, -82%) scale(1.05) rotate(-4deg); }
+}
+
+#toast {
+  position: fixed; left: 50%; bottom: calc(196px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 8px);
+  background: rgba(10, 20, 28, .94); color: #fff3dd;
+  padding: 8px 16px; border-radius: 16px; font-size: 14px;
+  opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 35;
+  max-width: calc(100vw - 24px); text-align: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .4);
+}
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 상단 버튼 ---------- */
+#bar {
+  position: fixed; z-index: 20;
+  top: calc(8px + env(safe-area-inset-top)); right: 8px;
+  display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 16px);
+}
+#bar button {
+  height: 38px; padding: 0 11px; border-radius: 19px;
+  background: rgba(7, 26, 36, .82); color: var(--pearl);
+  border: 1px solid rgba(240, 191, 76, .38);
+  font: 400 14px/1 "Do Hyeon", sans-serif; letter-spacing: .02em;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
+#bar .ls { display: none; }
+#bar button:disabled { opacity: .38; cursor: default; }
+@media (max-width: 520px) {
+  #bar { gap: 4px; }
+  #bar button { height: 36px; padding: 0 10px; font-size: 13.5px; }
+  #bar .lf { display: none; }
+  #bar .ls { display: inline; }
+}
+#bar button:active:not(:disabled) { transform: translateY(1px); }
+
+/* ---------- 팀 현황 ---------- */
+#teams {
+  position: fixed; z-index: 15;
+  top: calc(52px + env(safe-area-inset-top)); left: 8px; right: 8px;
+  display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 6px;
+}
+.tm {
+  position: relative; display: flex; align-items: center; gap: 7px;
+  background: rgba(247, 241, 225, .95); color: var(--ink);
+  border-radius: 13px; padding: 5px 8px 5px 5px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .28);
+  transition: transform .3s cubic-bezier(.2, 1.5, .4, 1), box-shadow .3s, opacity .3s;
+  opacity: .86; min-width: 0;
+}
+.tm.now { opacity: 1; box-shadow: 0 0 0 3px var(--gold), 0 8px 18px rgba(0, 0, 0, .45); transform: translateY(-1px); }
+.tm-ic {
+  width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+  background: var(--c); color: #fff; display: grid; place-items: center;
+  font: 400 17px/1 "Do Hyeon", sans-serif;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .28);
+}
+.tm-b { flex: 1; min-width: 0; }
+.tm-b b { display: block; font: 400 15px/1.15 "Do Hyeon", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-b i { display: flex; gap: 3px; margin-top: 3px; font-style: normal; }
+.tm s { display: block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ink); text-decoration: none; background: transparent; }
+.tm s.on { background: var(--c); }
+.tm s.done { background: var(--gold); border-color: var(--red); }
+.tm .skip {
+  position: absolute; right: 5px; top: -8px;
+  background: #0369a1; color: #fff; font: 400 11px/1 "Do Hyeon", sans-serif;
+  padding: 3px 6px 4px; border-radius: 9px; white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+}
+
+/* ---------- 조작부 ---------- */
+#ctl {
+  position: fixed; z-index: 15;
+  left: 8px; right: 8px; bottom: calc(10px + env(safe-area-inset-bottom));
+  display: grid; justify-items: center; gap: 7px; pointer-events: none;
+}
+#ctl > * { pointer-events: auto; }
+#say {
+  margin: 0; padding: 5px 14px; border-radius: 16px;
+  background: rgba(8, 20, 28, .84); color: var(--pearl);
+  font: 400 15px/1.3 "Do Hyeon", sans-serif; text-align: center;
+  max-width: 100%; box-shadow: 0 4px 12px rgba(0, 0, 0, .3);
+  word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance;
+}
+#chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#chips:empty { display: none; }
+#chips button {
+  min-width: 54px; height: 40px; padding: 0 12px; border-radius: 12px; white-space: nowrap;
+  background: var(--pearl); color: var(--ink);
+  font: 400 18px/1 "Do Hyeon", sans-serif;
+  box-shadow: 0 3px 0 #a8895a;
+  animation: pop .35s cubic-bezier(.2, 1.8, .4, 1);
+}
+#chips button[aria-pressed="true"] {
+  background: var(--gold); box-shadow: 0 3px 0 var(--red); transform: translateY(-2px);
+}
+@keyframes pop { from { transform: scale(0); } }
+#acts { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+#discard {
+  height: 42px; padding: 0 14px; border-radius: 21px;
+  background: #7d1a0e; color: #ffe9c8; border: 1px solid rgba(255, 200, 120, .45);
+  font: 400 15px/1 "Do Hyeon", sans-serif; box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+}
+#go {
+  --p: 0;
+  position: relative; width: 116px; height: 116px; border-radius: 50%;
+  padding: 8px; touch-action: none;
+  background: conic-gradient(var(--gold) calc(var(--p) * 1turn), #5b1a10 0);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .55);
+  transition: filter .3s, transform .15s;
+}
+#go svg { width: 100%; height: 100%; display: block; border-radius: 50%; }
+#go span {
+  position: absolute; inset: 0; display: grid; place-content: center;
+  font: 400 25px/1 "Do Hyeon", sans-serif; color: #fff;
+  -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill;
+}
+#go:disabled { filter: grayscale(.78) brightness(.6); cursor: default; }
+#go:not(:disabled) { animation: beat 1.1s infinite; }
+#go.hold { animation: none; transform: scale(.93); }
+@keyframes beat {
+  0%, 60%, 100% { transform: scale(1); }
+  15% { transform: scale(1.07); }
+  30% { transform: scale(1); }
+  42% { transform: scale(1.04); }
+}
+#realRes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(300px, 100%, 86vw); }
+#realRes button {
+  height: 46px; border-radius: 12px; background: var(--pearl); color: var(--ink);
+  font: 400 19px/1 "Do Hyeon", sans-serif; box-shadow: 0 3px 0 #a8895a;
+}
+#realRes button[data-steps="-1"] { color: #b4241a; }
+#realRes button:disabled { filter: grayscale(.8) brightness(.6); }
+#realRes button:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+
+/* ---------- 설정 화면 ---------- */
+#setup {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom));
+  background: rgba(3, 14, 20, .52);
+}
+#fm {
+  width: min(540px, 100%); max-height: 100%; overflow: auto; align-self: center;
+  background: linear-gradient(180deg, rgba(17, 45, 59, .97), rgba(6, 24, 33, .98));
+  border: 1px solid rgba(240, 191, 76, .42); border-radius: 22px;
+  padding: 15px 15px 13px; color: var(--pearl);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 230, 170, .15);
+  scrollbar-width: thin;
+}
+.st-head h1 { margin: 0; font: 400 33px/1 "Do Hyeon", sans-serif; color: #ffe4a0; letter-spacing: .01em; }
+.st-head h1 em { font: 400 1.14em/1 Dokdo, "Do Hyeon", cursive; color: #ffd34d; font-style: normal; vertical-align: -3px; margin-left: 2px; }
+.st-head p { margin: 5px 0 10px; font-size: 12.5px; color: #cfe3e6; }
+.grp { margin-top: 11px; }
+.grp.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grp-t { display: block; font: 400 14px/1.2 "Do Hyeon", sans-serif; color: #ffd98a; margin-bottom: 5px; letter-spacing: .02em; }
+.grp-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.grp-h .grp-t { margin-bottom: 0; }
+.seg { display: flex; background: rgba(0, 0, 0, .42); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg label { position: relative; flex: 1; text-align: center; cursor: pointer; }
+.seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.seg span { display: grid; place-items: center; min-height: 38px; border-radius: 9px; font-size: 13.5px; white-space: nowrap; padding: 0 5px; color: #f2e8d2; }
+.seg label:has(:checked) span { background: var(--pearl); color: var(--ink); font-weight: 700; }
+.seg label:has(:focus-visible) span { outline: 2px solid var(--gold); }
+#names { display: grid; gap: 6px; }
+.nm-row { display: flex; align-items: center; gap: 8px; }
+.nm-row.hide { display: none; }
+.nm-dot { width: 30px; height: 30px; border-radius: 9px; background: var(--c); color: #fff; display: grid; place-items: center; font: 400 15px/1 "Do Hyeon", sans-serif; flex-shrink: 0; }
+.nm-row input { flex: 1; min-width: 0; height: 40px; border: 0; border-radius: 10px; background: var(--pearl); color: var(--ink); padding: 0 10px; font-size: 15px; user-select: text; -webkit-user-select: text; }
+.sp-row { display: grid; grid-template-columns: 28px 78px minmax(0, 1fr); gap: 7px; align-items: center; margin-top: 6px; }
+.sp-ic { font-size: 20px; text-align: center; }
+.sp-nm b { display: block; font: 400 14px/1.15 "Do Hyeon", sans-serif; color: #fff; }
+.sp-nm i { display: block; font-style: normal; font-size: 11px; color: #cfe3e6; }
+.sp-row select { height: 40px; width: 100%; min-width: 0; border-radius: 10px; background: rgba(247, 241, 225, .96); color: var(--ink); border: 0; padding: 0 8px; font-size: 13px; }
+.sp-row select:disabled { opacity: .55; }
+.hint { margin: 6px 0 0; font-size: 11.5px; line-height: 1.5; color: #b8d2d8; }
+.mini { display: flex; gap: 5px; }
+.mini button { height: 32px; padding: 0 10px; border-radius: 10px; background: #123b4a; color: #ffe2a0; border: 1px solid rgba(240, 191, 76, .35); font-size: 12.5px; }
+.mini.row2 { margin-top: 10px; }
+.st-foot { display: flex; gap: 8px; margin-top: 13px; }
+#spBack { height: 52px; padding: 0 16px; border-radius: 14px; background: #123b4a; color: #ffe2a0; font: 400 17px/1 "Do Hyeon", sans-serif; border: 1px solid rgba(240, 191, 76, .4); }
+#start { flex: 1; height: 52px; border-radius: 14px; background: linear-gradient(#ffd34d, #e8a52c); color: #2c1802; font: 400 23px/1 "Do Hyeon", sans-serif; box-shadow: 0 4px 0 #7a4a0e; }
+#start:active { transform: translateY(3px); box-shadow: none; }
+
+/* ---------- 규칙·특수 칸·승리 대화상자 ---------- */
+dialog {
+  border: 0; border-radius: 20px; background: var(--pearl); color: var(--ink);
+  padding: 20px 22px; width: min(560px, calc(100vw - 28px)); max-height: 86dvh; overflow: auto;
+  box-shadow: 0 0 0 5px var(--red), 0 30px 80px rgba(0, 0, 0, .65);
+}
+dialog::backdrop { background: rgba(4, 20, 28, .8); }
+dialog h2 { font: 400 30px/1.1 "Do Hyeon", sans-serif; margin: 0 0 10px; }
+dialog ul { margin: 0 0 14px; padding-left: 18px; }
+dialog li { margin: 5px 0; font-size: 14px; line-height: 1.5; }
+dialog > button { min-height: 48px; width: 100%; border-radius: 12px; background: var(--red); color: #fff; font: 400 20px/1 "Do Hyeon", sans-serif; }
+#special .sp-row select { background: #fff; border: 1px solid #c9b789; }
+#special .hint { color: #5a4a32; font-size: 13px; margin-bottom: 4px; }
+#special .sp-nm b { color: #1b1210; }
+#special .sp-nm i { color: #6a5a42; }
+#special .mini button { background: #1f4c5c; color: #fff; }
+.yt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 12px; }
+.yt div { background: var(--deep); color: var(--pearl); border-radius: 12px; padding: 7px 4px; text-align: center; }
+.yt b { font: 400 20px/1.1 "Do Hyeon", sans-serif; display: block; }
+.yt i { display: flex; justify-content: center; gap: 3px; margin: 6px 0 4px; font-style: normal; }
+.yt u { display: block; width: 8px; height: 28px; border-radius: 4px; background: #6b3a1c; }
+.yt u.f { background: #f3d9a4; }
+.yt u.x { background: linear-gradient(#f3d9a4 38%, var(--red) 0 62%, #f3d9a4 0); }
+.yt small { font-size: 11px; opacity: .85; }
+#end { text-align: center; }
+#end .trophy { font-size: 54px; line-height: 1; }
+#end h2 { font-size: 34px; margin: 6px 0; }
+#end p { margin: 0 0 16px; }
+
+#err {
+  position: fixed; left: 12px; right: 12px; top: 40%; z-index: 60;
+  background: var(--pearl); color: var(--ink); padding: 16px; border-radius: 14px;
+  text-align: center; margin: 0; box-shadow: 0 0 0 4px var(--red), 0 20px 50px rgba(0, 0, 0, .5);
+}
+
+/* ---------- 가로 화면 ---------- */
+@media (min-aspect-ratio: 11/10) {
+  #teams {
+    top: calc(60px + env(safe-area-inset-top)); left: 12px; right: auto;
+    width: clamp(150px, 16.5vw, 205px); grid-template-columns: 1fr;
+  }
+  #ctl { left: auto; right: 14px; bottom: 14px; width: clamp(150px, 17vw, 232px); }
+  #realRes { width: 100%; gap: 5px; }
+  #realRes button { height: 42px; font-size: 17px; }
+  #toast { bottom: 180px; }
+  #setup {
+    justify-content: flex-end; align-items: center;
+    background: none; padding: 10px 12px;
+  }
+  #fm { width: min(392px, 43vw); align-self: center; }
+}
+@media (min-aspect-ratio: 11/10) and (max-width: 760px) {
+  #fm { width: min(340px, 52vw); padding: 11px 11px 10px; }
+  .st-head h1 { font-size: 26px; }
+  .st-head p { display: none; }
+  #teams { width: 138px; }
+  #ctl { width: 158px; }
+}
+
+/* ---------- 낮은 화면 ---------- */
+@media (max-height: 540px) {
+  #go { width: 90px; height: 90px; padding: 6px; }
+  #go span { font-size: 20px; -webkit-text-stroke-width: 4px; }
+  #say { font-size: 13.5px; padding: 4px 12px; }
+  #chips button { height: 34px; font-size: 16px; }
+  .tm-ic { width: 26px; height: 26px; font-size: 14px; }
+  .tm-b b { font-size: 13px; }
+  #big b { font-size: clamp(80px, 24vmin, 180px); -webkit-text-stroke-width: 9px; }
+  #banner { top: 8%; padding: 6px 14px 6px 10px; }
+  #banner b { font-size: 18px; }
+  #realRes { width: min(250px, 70vw); }
+  #realRes button { height: 40px; font-size: 16px; }
+  #teams { top: calc(48px + env(safe-area-inset-top)); }
+  #bar button { height: 34px; font-size: 13px; padding: 0 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  #big.on { opacity: 1; }
+}

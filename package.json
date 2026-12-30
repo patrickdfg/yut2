@@ -1,0 +1,9 @@
+{
+  "name": "yut2",
+  "private": true,
+  "type": "module",
+  "description": "역동적인 Three.js 3D 윷놀이 — 신앙 특수 칸(경천섬·황금천국·음부·월명동)",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}
