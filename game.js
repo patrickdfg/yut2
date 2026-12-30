@@ -438,7 +438,7 @@ async function doThrow(pow) {
   const roll = rules.rollSticks();
   const res = rules.YUT_RESULTS[roll.steps];
   S.hiss(900, 0.6, 0.3, 0.26);
-  scene.setFocus({ target: [0, 1.8, 7.25], zoom: 1.95, pitch: 0.5 });
+  scene.setFocus({ target: [0, 1.8, 7.25], zoom: 1.95, pitch: 0.72 });
   await scene.throwSticks(roll.sticks, pow, v => S.clack(v));
   rules.applyThrowResult(state, roll.steps);
   renderChips(); renderTeams();
@@ -456,7 +456,7 @@ async function doRealResult(steps) {
   updateControls();
   snapshot();
   const res = rules.YUT_RESULTS[steps];
-  scene.setFocus({ target: [0, 1.8, 7.25], zoom: 1.95, pitch: 0.5 });
+  scene.setFocus({ target: [0, 1.8, 7.25], zoom: 1.95, pitch: 0.72 });
   await scene.throwSticks(rules.sticksFor(steps), 0.62, v => S.clack(v));
   rules.applyThrowResult(state, steps);
   renderChips(); renderTeams();
@@ -596,7 +596,7 @@ async function animateSpecialEvent(mover, ev) {
   scene.fireSpecial(ev.specialKey);
   scene.punch(ev.specialKey === 'underworld' ? 0.28 : 0.2);
   scene.shake(ev.specialKey === 'underworld' ? 0.42 : 0.16);
-  scene.setFocus({ target: [at[0], at[1] + 0.4, at[2]], zoom: 1.3, pitch: 0.56 });
+  scene.setFocus({ target: [at[0], at[1] + 0.4, at[2]], zoom: 1.3, pitch: 0.78 });
   const sub = ev.specialKey === 'gyeongcheon'
     ? `${team.name} — 다음 차례를 한 번 쉽니다`
     : `${team.name} — ${rules.formatSpecialMoveText(ev.autoSteps)} 자동 이동!`;

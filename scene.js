@@ -1,7 +1,7 @@
 // 3D 장면: 황혼의 물결 위에 떠 있는 나전·금장 윷판, 사신 말, 신앙 특수 칸 랜드마크,
 // 3D 윷가락 던지기, 입자·카메라 연출. UI·규칙은 game.js / rules.js 가 맡는다.
 import * as THREE from 'three';
-import { NODES, SPECIAL_SPACES, TEAM_PRESETS, BOARD_HALF } from './rules.js';
+import { NODES, SPECIAL_SPACES, TEAM_PRESETS, BOARD_HALF, getForwardChain } from './rules.js';
 
 const T3 = THREE;
 const V = (x, y, z) => new T3.Vector3(x, y, z);
@@ -12,19 +12,19 @@ const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-ra
 
 const TOP = 0.44; // 칸 윗면(말이 서는 곳) 높이
 const TILE_H = 0.1; // 특수 칸 타일 두께
-const STACK_DY = 0.62; // 업힌 말 층 간격
+const STACK_DY = 0.82; // 업힌 말 층 간격
 const MAT_Y = 0.95; // 윷 던지는 멍석 윗면 높이
 const MAT_Z = 7.75;
 const MAT_R = 2.0;
 const SL = 2.0; // 윷가락 길이
-const SR = 0.215; // 윷가락 반지름
+const SR = 0.235; // 윷가락 반지름
 const WATER_Y = -1.55;
 const GOAL_POS = [0, 1.55, -6.7];
 const DOCK_POS = [[-6.95, 4.25], [6.95, 4.25], [6.95, -4.25], [-6.95, -4.25]];
 const DOCK_TOP = 0.12;
 const DOCK_SLOTS = [[-0.3, -0.27], [0.3, -0.27], [-0.3, 0.27], [0.3, 0.27]];
-const DEFAULT_PITCH = 0.44;
-const BOARD_LOOK = V(0, 0.35, 0.35);
+const DEFAULT_PITCH = 0.72; // 판 윗면을 내려다보는 각도 (측면 노출 최소)
+const BOARD_LOOK = V(0, 0.25, 0.15);
 
 const ease = {
   io: t => t * t * (3 - 2 * t),
@@ -102,19 +102,22 @@ export function createScene(canvas) {
   }
 
   /* ---------------------------------------------------------------- lights */
-  scene.add(new T3.HemisphereLight('#ffd9b4', '#12394a', 0.85));
-  const sunLight = new T3.DirectionalLight('#ffd0a0', 2.6);
+  scene.add(new T3.HemisphereLight('#ffd9b4', '#12394a', 0.7));
+  const sunLight = new T3.DirectionalLight('#ffd0a0', 3.0);
   sunLight.position.set(-14, 20, -8);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
-  Object.assign(sunLight.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 70 });
+  Object.assign(sunLight.shadow.camera, { left: -9.5, right: 9.5, top: 9.5, bottom: -9.5, near: 1, far: 70 });
   sunLight.shadow.bias = -0.0005;
   sunLight.shadow.normalBias = 0.035;
   scene.add(sunLight, sunLight.target);
-  const fillLight = new T3.DirectionalLight('#9db9ff', 0.6);
+  const fillLight = new T3.DirectionalLight('#9db9ff', 0.5);
   fillLight.position.set(10, 14, 16);
   scene.add(fillLight);
-  const warmLight = new T3.PointLight('#ffd7a0', 55, 34, 2);
+  const rimLight = new T3.DirectionalLight('#a8d4ff', 0.9); // 뒤쪽 차가운 림라이트 — 입체 윤곽
+  rimLight.position.set(9, 5, -13);
+  scene.add(rimLight);
+  const warmLight = new T3.PointLight('#ffd7a0', 65, 34, 2);
   warmLight.position.set(0, 7, 5.5);
   scene.add(warmLight);
 
@@ -381,16 +384,33 @@ export function createScene(canvas) {
   });
 
   {
-    const lac = std({ color: '#3a0d08', roughness: 0.22, metalness: 0.15 });
-    const topMat = new T3.MeshPhysicalMaterial({ map: boardTex, roughness: 0.5, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.15, envMapIntensity: 0.5 });
-    const board = new T3.Mesh(new T3.BoxGeometry(10.4, 0.34, 10.4), [lac, lac, topMat, lac, lac, lac]);
-    board.position.y = 0.17; board.receiveShadow = true; board.castShadow = true;
-    floatGroup.add(board);
-    const gold = std({ color: '#dd9f30', metalness: 0.95, roughness: 0.3, envMapIntensity: 0.9 });
-    const trim = new T3.Mesh(new T3.BoxGeometry(10.72, 0.1, 10.72), gold);
-    trim.position.y = 0.0; trim.castShadow = false; trim.receiveShadow = true;
-    floatGroup.add(trim);
-    // 단청 받침대
+    const lac = std({ color: '#4a100a', roughness: 0.2, metalness: 0.18, envMapIntensity: 0.7 });
+    const topMat = new T3.MeshPhysicalMaterial({ map: boardTex, roughness: 0.46, metalness: 0.05, clearcoat: 0.5, clearcoatRoughness: 0.14, envMapIntensity: 0.55 });
+    const gold = std({ color: '#d49a2e', metalness: 0.95, roughness: 0.32, envMapIntensity: 1.0 });
+    const goldDark = std({ color: '#9c6c1c', metalness: 0.9, roughness: 0.4, envMapIntensity: 0.8 });
+    const addBox = (w, h, d, y, mat, cast = true) => {
+      const m = new T3.Mesh(new T3.BoxGeometry(w, h, d), mat);
+      m.position.y = y; m.castShadow = cast; m.receiveShadow = true; floatGroup.add(m); return m;
+    };
+    // 1) 윷판 상판 (나전 칠기)
+    addBox(10.4, 0.34, 10.4, 0.17, [lac, lac, topMat, lac, lac, lac]);
+    // 2) 상판 위를 두른 금테 난간 (살짝 솟은 테두리로 깊이감)
+    for (const sgn of [-1, 1]) {
+      addBox(10.32, 0.06, 0.1, 0.358, gold, false).position.z = sgn * 5.13;
+      addBox(0.1, 0.06, 10.32, 0.358, gold, false).position.x = sgn * 5.13;
+      addBox(9.2, 0.035, 0.035, 0.372, goldDark, false).position.z = sgn * 4.93;
+      addBox(0.035, 0.035, 9.2, 0.372, goldDark, false).position.x = sgn * 4.93;
+    }
+    // 3) 네 모서리 금장 기둥 (등불 알)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const px = sx * 4.98, pz = sz * 4.98;
+      const foot = new T3.Mesh(new T3.CylinderGeometry(0.15, 0.18, 0.08, 12), gold); foot.position.set(px, 0.38, pz); foot.castShadow = true; floatGroup.add(foot);
+      const col = new T3.Mesh(new T3.CylinderGeometry(0.075, 0.1, 0.24, 12), lac); col.position.set(px, 0.53, pz); col.castShadow = true; floatGroup.add(col);
+      const cap = new T3.Mesh(new T3.CylinderGeometry(0.13, 0.09, 0.06, 12), gold); cap.position.set(px, 0.67, pz); cap.castShadow = true; floatGroup.add(cap);
+      const orb = new T3.Mesh(new T3.SphereGeometry(0.085, 14, 10), emis('#ffcf6a', 1.1, { roughness: 0.3, metalness: 0.3 })); orb.position.set(px, 0.78, pz); floatGroup.add(orb);
+      const halo = glowSprite('#ffc766', 0.85); halo.position.set(px, 0.78, pz); halo.material.opacity = 0.42; floatGroup.add(halo);
+    }
+    // 4) 단청 받침대 — 좁은 턱과 어두운 홈으로 층을 나눈 대좌
     const dan = makeTex(512, 128, (x) => {
       x.fillStyle = '#0f7a72'; x.fillRect(0, 0, 512, 128);
       for (let i = 0; i < 4; i++) {
@@ -403,16 +423,21 @@ export function createScene(canvas) {
       x.fillStyle = '#8f1f12'; x.fillRect(0, 76, 512, 52);
       x.fillStyle = '#f0bf4c'; x.fillRect(0, 74, 512, 7); x.fillRect(0, 0, 512, 6);
     }, { repeat: true, redraw: false });
-    dan.repeat.set(4, 1);
-    const ds = std({ map: dan, roughness: 0.6 });
-    const dt = std({ color: '#0a6c7c', roughness: 0.7, envMapIntensity: 0.5 });
-    const ped = new T3.Mesh(new T3.BoxGeometry(11.3, 0.95, 11.3), [ds, ds, dt, dt, ds, ds]);
-    ped.position.y = -0.5; ped.castShadow = true; ped.receiveShadow = true;
-    floatGroup.add(ped);
-    const pedTrim = new T3.Mesh(new T3.BoxGeometry(11.42, 0.08, 11.42), gold);
-    pedTrim.position.y = -0.075; floatGroup.add(pedTrim);
+    dan.repeat.set(6, 1);
+    const ds = std({ map: dan, roughness: 0.55 });
+    const dt = std({ color: '#0a6c7c', roughness: 0.65, envMapIntensity: 0.5 });
+    // 상판 밑 금테 턱
+    addBox(10.64, 0.075, 10.64, -0.04, gold, false);
+    // 단청 띠 (둘레)
+    addBox(11.02, 0.42, 11.02, -0.285, [ds, ds, dt, dt, ds, ds]);
+    // 단청 띠 아래 가는 금실
+    addBox(11.06, 0.035, 11.06, -0.51, gold, false);
+    // 맨 아래 받침 굽 (어두운 옻 — 그림자로 떠 보이게)
+    addBox(11.18, 0.5, 11.18, -0.775, std({ color: '#2a0907', roughness: 0.3, metalness: 0.18 }));
+    addBox(11.24, 0.04, 11.24, -0.56, goldDark, false);
+    addBox(11.24, 0.04, 11.24, -0.985, goldDark, false);
     // 물결에 비치는 부드러운 받침 그림자
-    const under = new T3.Mesh(new T3.PlaneGeometry(13.4, 13.4), new T3.MeshBasicMaterial({ color: '#020c14', transparent: true, opacity: 0.35, depthWrite: false }));
+    const under = new T3.Mesh(new T3.PlaneGeometry(13.6, 13.6), new T3.MeshBasicMaterial({ color: '#020c14', transparent: true, opacity: 0.42, depthWrite: false }));
     under.rotation.x = -Math.PI / 2; under.position.y = -1.08; floatGroup.add(under);
   }
 
@@ -482,8 +507,10 @@ export function createScene(canvas) {
     mat.position.y = -0.07; mat.receiveShadow = true; mat.castShadow = true;
     matGroup.add(mat);
     // 멍석 밑의 등불 고리
-    const rim = new T3.Mesh(new T3.TorusGeometry(MAT_R + 0.06, 0.05, 8, 64), emis('#ffb347', 0.5, { roughness: 0.5 }));
+    const rim = new T3.Mesh(new T3.TorusGeometry(MAT_R + 0.06, 0.055, 8, 64), emis('#ffb347', 0.6, { roughness: 0.45 }));
     rim.rotation.x = Math.PI / 2; rim.position.y = -0.1; matGroup.add(rim);
+    const rimTop = new T3.Mesh(new T3.TorusGeometry(MAT_R + 0.02, 0.035, 8, 64), std({ color: '#a8702c', roughness: 0.8 }));
+    rimTop.rotation.x = Math.PI / 2; rimTop.position.y = -0.02; matGroup.add(rimTop);
     const glow = glowSprite('#ffc46b', 6.4); glow.position.y = 0.02; glow.material.opacity = 0.16; matGroup.add(glow);
   }
 
@@ -808,75 +835,223 @@ export function createScene(canvas) {
     r.setAttribute('color', new T3.Float32BufferAttribute(K, 3));
     return r;
   }
+  // 조각용 기본 도형 — 사신 말을 공 뭉치가 아닌 또렷한 입체 조각으로 빚는다
   const sp = (r, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) =>
     new T3.SphereGeometry(r, 14, 12).scale(sx, sy, sz).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
-  const cn = (r, h, x, y, z, rx = 0, rz = 0, sz = 1) =>
-    new T3.ConeGeometry(r, h, 12).scale(1, 1, sz).rotateX(rx).rotateZ(rz).translate(x, y, z);
+  const cn = (r, h, x, y, z, rx = 0, rz = 0, sz = 1, seg = 12) =>
+    new T3.ConeGeometry(r, h, seg).scale(1, 1, sz).rotateX(rx).rotateZ(rz).translate(x, y, z);
   const tube = (pts, r) => new T3.TubeGeometry(new T3.CatmullRomCurve3(pts.map(p => V(...p))), 16, r, 8);
+  const lathe = (pts, seg = 24) => new T3.LatheGeometry(pts.map(p => new T3.Vector2(Math.max(0.001, p[0]), p[1])), seg);
+  const bx = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) =>
+    new T3.BoxGeometry(w, h, d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
+  const cyl = (rt, rb, h, x, y, z, seg = 12, rx = 0, rz = 0) =>
+    new T3.CylinderGeometry(rt, rb, h, seg).rotateX(rx).rotateZ(rz).translate(x, y, z);
+  const ring = (r, t, x, y, z, rx = Math.PI / 2, seg = 28) =>
+    new T3.TorusGeometry(r, t, 8, seg).rotateX(rx).translate(x, y, z);
+  /** 곡선을 따라 굵기가 변하는 띠(몸통·꼬리·뿔·수염) */
+  function taperTube(pathOrPts, r0, r1, opts = {}) {
+    const curve = Array.isArray(pathOrPts) ? new T3.CatmullRomCurve3(pathOrPts.map(p => V(p[0], p[1], p[2]))) : pathOrPts;
+    const tubular = opts.tubular ?? 20, radial = opts.radial ?? 8;
+    const frames = curve.computeFrenetFrames(tubular, false);
+    const pos = [], idx = [];
+    for (let i = 0; i <= tubular; i++) {
+      const t = i / tubular;
+      const c = curve.getPointAt(t);
+      const N0 = frames.normals[i], B0 = frames.binormals[i];
+      const r = lerp(r0, r1, t) * (opts.swell ? opts.swell(t) : 1);
+      for (let j = 0; j < radial; j++) {
+        const a = (j / radial) * Math.PI * 2;
+        const u = Math.cos(a) * r, v = Math.sin(a) * r;
+        pos.push(c.x + N0.x * u + B0.x * v, c.y + N0.y * u + B0.y * v, c.z + N0.z * u + B0.z * v);
+      }
+    }
+    for (let i = 0; i < tubular; i++) for (let j = 0; j < radial; j++) {
+      const a = i * radial + j, b = i * radial + (j + 1) % radial, c = (i + 1) * radial + j, d = (i + 1) * radial + (j + 1) % radial;
+      idx.push(a, b, c, b, d, c);
+    }
+    const c0 = curve.getPointAt(0), c1 = curve.getPointAt(1);
+    const i0 = pos.length / 3; pos.push(c0.x, c0.y, c0.z);
+    const i1 = i0 + 1; pos.push(c1.x, c1.y, c1.z);
+    for (let j = 0; j < radial; j++) {
+      const jn = (j + 1) % radial;
+      idx.push(i0, j, jn);
+      idx.push(i1, tubular * radial + jn, tubular * radial + j);
+    }
+    const gg = new T3.BufferGeometry();
+    gg.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    gg.setIndex(idx);
+    gg.computeVertexNormals();
+    return gg;
+  }
   const W0 = '#fffaf0', K0 = '#140d0c';
+  // 눈: 흰자 + 검은 동공 + 반짝임
+  const eyeParts = (x, y, z, s = 0.05) => [
+    [sp(s, x, y, z, 0.9, 1.05, 0.9), W0],
+    [sp(s * 0.56, x, y, z + s * 0.55, 1, 1, 0.85), K0],
+    [sp(s * 0.2, x - s * 0.2, y + s * 0.3, z + s * 1.02), '#ffffff'],
+  ];
 
   function buildGuardian(kind) {
     const c = TEAM_PRESETS[kind].color;
     const p = [], g = [];
-    const face = (y, z, s = 0.13, e = 0.075) => {
-      for (const k of [-1, 1]) {
-        p.push([sp(e, k * s, y, z), W0], [sp(e * 0.66, k * s * 0.96, y + 0.005, z + e * 0.55), K0], [sp(e * 0.24, k * s * 0.96 + 0.02, y + 0.035, z + e * 1.12), W0]);
-      }
-    };
-    p.push([new T3.CylinderGeometry(0.4, 0.45, 0.14, 32).translate(0, 0.07, 0), kind === 2 ? '#2a2320' : c]);
-    g.push([new T3.TorusGeometry(0.415, 0.035, 10, 40).rotateX(Math.PI / 2).translate(0, 0.15, 0), '#fff']);
+    // 공통 대좌: 두 단으로 된 원형 좌대와 금테
+    p.push([lathe([[0.46, 0.0], [0.475, 0.02], [0.475, 0.085], [0.44, 0.115], [0.40, 0.13], [0.375, 0.16], [0.37, 0.175], [0.001, 0.178]], 30), c]);
+    p.push([lathe([[0.36, 0.178], [0.35, 0.195], [0.28, 0.205], [0.001, 0.208]], 26), kind === 2 ? '#0b5f49' : '#1c130e']);
+    g.push([ring(0.418, 0.03, 0, 0.15, 0), '#fff']);
+    g.push([ring(0.482, 0.016, 0, 0.04, 0), '#fff']);
 
-    if (kind === 0) { // 청룡
-      const d = '#174f9f', b = '#ffe6a6';
-      p.push([sp(0.3, 0, 0.36, 0, 1, 0.95, 0.95), c], [sp(0.22, 0, 0.34, 0.13, 0.95, 1, 0.8), b], [sp(0.27, 0, 0.75, 0.03, 1.08, 0.92, 1), c], [sp(0.16, 0, 0.68, 0.27, 1.15, 0.7, 1), '#5b9ff0'], [sp(0.03, -0.07, 0.73, 0.42), K0], [sp(0.03, 0.07, 0.73, 0.42), K0]);
-      face(0.83, 0.24);
-      for (let j = 0; j < 5; j++) p.push([cn(0.075, 0.2, 0, 0.98 - j * 0.15, -0.16 - j * 0.045 - (j < 2 ? 0 : 0.03), -0.7 - j * 0.25), '#37c9b0']);
+    if (kind === 0) { // 청룡 — 금빛 뿔과 수염을 단, S자로 승천하는 푸른 용
+      const belly = '#ffe6a6', fin = '#37c9b0', ink = '#0f2a5e';
+      // S자 몸통
+      const bodyPath = new T3.CatmullRomCurve3([
+        V(0.05, 0.23, -0.20), V(-0.20, 0.31, -0.10), V(-0.17, 0.46, 0.12),
+        V(0.13, 0.56, 0.15), V(0.20, 0.70, -0.01), V(0.05, 0.86, -0.03), V(0.0, 0.97, 0.05),
+      ]);
+      p.push([taperTube(bodyPath, 0.135, 0.085, { swell: t => 0.82 + 0.26 * Math.sin(Math.PI * t) }), c]);
+      // 등지느러미 가시
+      for (const t of [0.18, 0.34, 0.5, 0.66]) {
+        const q = bodyPath.getPointAt(t);
+        p.push([cn(0.05, 0.15, q.x, q.y + 0.11, q.z - 0.045, -0.55, 0, 0.45, 6), fin]);
+      }
+      // 꼬리 끝 금빛 술
+      g.push([cn(0.045, 0.12, 0.02, 0.24, -0.27, 2.1, 0, 0.7, 6), '#fff']);
+      // 앞발
       for (const s of [-1, 1]) {
-        g.push([tube([[s * 0.1, 0.95, -0.02], [s * 0.17, 1.1, -0.05], [s * 0.27, 1.18, -0.03]], 0.032), '#fff'], [tube([[s * 0.15, 0.68, 0.36], [s * 0.3, 0.7, 0.4], [s * 0.38, 0.6, 0.36]], 0.014), '#fff']);
-        p.push([cn(0.07, 0.2, s * 0.29, 0.8, -0.03, 0, -s * 1.2), d], [sp(0.08, s * 0.24, 0.3, 0.17), d]);
+        p.push([taperTube([[s * 0.1, 0.72, 0.06], [s * 0.2, 0.64, 0.14], [s * 0.24, 0.56, 0.2]], 0.05, 0.035, { tubular: 8, radial: 6 }), c]);
+        for (const k of [-1, 0, 1]) g.push([cn(0.016, 0.07, s * 0.24 + k * 0.03, 0.53, 0.24, 2.1, 0, 1, 5), '#fff']);
       }
-      p.push([tube([[0, 0.2, -0.25], [0.2, 0.22, -0.36], [0.33, 0.4, -0.22]], 0.06), c], [cn(0.09, 0.16, 0.35, 0.48, -0.2), '#37c9b0']);
-    } else if (kind === 1) { // 주작
-      p.push([sp(0.29, 0, 0.38, 0, 1, 1.05, 1), c], [sp(0.21, 0, 0.36, 0.12, 1, 1.05, 0.85), '#ffc05a'], [sp(0.24, 0, 0.78, 0.03), c]);
-      face(0.83, 0.21, 0.115, 0.07);
-      g.push([cn(0.075, 0.19, 0, 0.75, 0.33, Math.PI / 2), '#fff']);
-      for (const [a, h, q] of [[0, 0.34, '#ffc05a'], [-0.3, 0.27, '#ff7a35'], [0.3, 0.27, '#ff7a35']]) {
-        p.push([sp(0.06, -Math.sin(a) * 0.2, 1.07 + (h - 0.27), -0.05, 0.75, h * 8, 0.75, -0.25, 0, a), q]);
-      }
+      // 머리
+      p.push([sp(0.15, 0, 1.06, 0.05, 1.05, 0.95, 1.05), c]);
+      p.push([sp(0.125, 0, 1.12, 0.11, 1.0, 0.5, 0.8), ink]);
+      p.push([sp(0.1, 0, 1.01, 0.21, 1.1, 0.68, 1.15), belly]);
+      p.push([sp(0.055, 0, 0.95, 0.2, 1.35, 0.45, 1.0), ink]);
       for (const s of [-1, 1]) {
-        p.push([sp(0.2, s * 0.29, 0.44, -0.03, 0.38, 1, 0.75, 0.35, 0, -s * 0.45), '#a81f14'], [sp(0.13, s * 0.34, 0.36, -0.02, 0.4, 1.15, 0.75, 0.35, 0, -s * 0.55), '#ff8a3c']);
+        p.push([sp(0.02, s * 0.045, 1.06, 0.315), ink]);
+        p.push(...eyeParts(s * 0.085, 1.1, 0.165, 0.048));
+        p.push([bx(0.1, 0.028, 0.03, s * 0.09, 1.15, 0.128, 0, 0, -s * 0.28), ink]);
+        // 금빛 뿔
+        g.push([taperTube([[s * 0.065, 1.15, 0.02], [s * 0.11, 1.23, -0.04], [s * 0.16, 1.27, -0.13]], 0.036, 0.006, { tubular: 10, radial: 6 }), '#fff']);
+        // 금빛 수염
+        g.push([taperTube([[s * 0.07, 1.01, 0.27], [s * 0.19, 1.05, 0.33], [s * 0.27, 0.99, 0.29], [s * 0.3, 0.92, 0.2]], 0.017, 0.004, { tubular: 10, radial: 5 }), '#fff']);
+        // 아가미 지느러미
+        p.push([cn(0.055, 0.15, s * 0.15, 1.13, -0.02, 0, -s * 1.05, 0.4, 6), fin]);
       }
-      for (const [a, q] of [[-0.65, '#ff8a3c'], [0, '#ffc05a'], [0.65, '#ff8a3c']]) {
-        p.push([sp(0.09, -Math.sin(a) * 0.3, 0.55, -0.37, 0.8, 3.1, 0.35, -0.45, 0, a), q], [sp(0.055, -Math.sin(a) * 0.42, 0.72, -0.46), '#1f9fb0']);
-      }
-    } else if (kind === 2) { // 백호
-      const W = W0;
-      p.push([sp(0.3, 0, 0.36, 0, 1, 0.95, 0.95), W], [sp(0.29, 0, 0.76, 0.03, 1.08, 0.92, 0.98), W], [sp(0.1, -0.075, 0.68, 0.28), W], [sp(0.1, 0.075, 0.68, 0.28), W], [sp(0.045, 0, 0.745, 0.355, 1.3, 0.8, 0.7), '#e2607a']);
-      face(0.82, 0.25, 0.13, 0.072);
+      // 갈기
+      for (let j = 0; j < 3; j++) p.push([cn(0.06, 0.17, 0, 1.04 - j * 0.09, -0.1 - j * 0.05, -1.0 - j * 0.2, 0, 0.5, 6), fin]);
+    } else if (kind === 1) { // 주작 — 금관 깃과 부채꼬리, 펼친 날개를 세운 봉황
+      const goldF = '#ffc05a', flame = '#ff7a35', deep = '#8f1a10', teal = '#1f9fb0';
+      p.push([lathe([[0.001, 0.2], [0.13, 0.21], [0.22, 0.31], [0.235, 0.44], [0.185, 0.58], [0.12, 0.68], [0.085, 0.74], [0.085, 0.78], [0.001, 0.785]], 24), c]);
+      // 목 둘레 깃 고리
+      p.push([lathe([[0.13, 0.655], [0.165, 0.675], [0.155, 0.7], [0.095, 0.725]], 24), goldF]);
+      // 가슴 금빛 깃
+      for (const [yy, zz, rr] of [[0.6, 0.175, 0.07], [0.51, 0.21, 0.08], [0.41, 0.225, 0.08]]) p.push([cn(rr, 0.13, 0, yy, zz, Math.PI, 0, 0.5, 8), goldF]);
+      // 머리
+      p.push([sp(0.14, 0, 0.875, 0.03, 1, 0.96, 1.02), c]);
+      p.push([sp(0.06, 0, 0.8, 0.12, 1.1, 0.5, 0.8), deep]);                   // 턱 아래 붉은 깃
+      g.push([cn(0.06, 0.21, 0, 0.862, 0.205, Math.PI / 2, 0, 0.8, 8), '#fff']); // 부리
+      g.push([cn(0.035, 0.1, 0, 0.815, 0.185, Math.PI / 2, 0, 0.8, 6), '#e8b84a']); // 아랫부리
+      for (const s of [-1, 1]) p.push(...eyeParts(s * 0.085, 0.9, 0.15, 0.046));
+      // 머리 깃
+      p.push([cn(0.05, 0.28, 0, 1.08, -0.02, -0.28, 0, 0.45, 6), goldF]);
+      p.push([cn(0.042, 0.23, -0.09, 1.04, -0.03, -0.42, 0.4, 0.45, 6), flame]);
+      p.push([cn(0.042, 0.23, 0.09, 1.04, -0.03, -0.42, -0.4, 0.45, 6), flame]);
+      // 날개
       for (const s of [-1, 1]) {
-        p.push([sp(0.1, s * 0.21, 1.0, -0.01, 1, 1, 0.55), W], [sp(0.06, s * 0.21, 1.0, 0.045, 1, 1, 0.4), '#f08a94'], [sp(0.09, s * 0.2, 0.24, 0.2), W]);
-        for (const [y, z, q] of [[0.76, 0.05, 0.2], [0.66, 0.07, 0.16], [0.45, 0.03, 0.2], [0.34, 0.05, 0.2]]) {
-          p.push([sp(0.03, s * 0.3 * (y < 0.6 ? 0.98 : 1.02), y, z - 0.05, 0.5, 0.75, q * 18, 0, 0, s * 0.25), K0]);
+        p.push([sp(0.17, s * 0.265, 0.52, -0.01, 0.36, 0.95, 0.72, 0.25, 0, -s * 0.55), deep]);
+        for (let k = 0; k < 3; k++) {
+          p.push([cn(0.08 - k * 0.008, 0.38 - k * 0.05, s * (0.33 + k * 0.06), 0.65 - k * 0.07, -0.03 - k * 0.02, 0.1, -s * (0.42 + k * 0.28), 0.4, 6), k === 0 ? flame : k === 1 ? goldF : deep]);
         }
       }
-      for (const [y, w2] of [[1.0, 0.085], [0.945, 0.06]]) p.push([sp(0.026, 0, y, y > 0.98 ? 0.1 : 0.19, w2 * 42, 0.7, 0.8), K0]);
-      p.push([sp(0.022, 0, 0.975, 0.15, 0.8, 2.4, 0.8), K0]);
-      p.push([tube([[0, 0.22, -0.26], [-0.2, 0.3, -0.4], [-0.26, 0.55, -0.36], [-0.16, 0.68, -0.36]], 0.052), W], [sp(0.062, -0.15, 0.7, -0.36), K0], [sp(0.058, -0.255, 0.5, -0.37, 1, 0.45, 1), K0]);
-      g.push([new T3.TorusGeometry(0.225, 0.03, 8, 30).rotateX(Math.PI / 2).translate(0, 0.545, 0.02), '#fff'], [sp(0.055, 0, 0.5, 0.25), '#fff']);
-    } else { // 현무
-      const s0 = '#17513f';
-      p.push([sp(0.37, 0, 0.4, -0.06, 1, 0.82, 1), s0], [sp(0.33, 0, 0.3, 0.02, 1.08, 0.5, 1.08), '#e8d9a0'], [sp(0.22, 0, 0.7, 0.26, 1.05, 0.95, 1), '#5cc48c']);
-      face(0.76, 0.43, 0.11, 0.066);
-      p.push([sp(0.016, -0.04, 0.68, 0.475), K0], [sp(0.016, 0.04, 0.68, 0.475), K0]);
-      for (const [a, b] of [[0, 0], [0.62, 0], [0.62, 1.05], [0.62, 2.1], [0.62, 3.14], [0.62, 4.19], [0.62, 5.24]]) {
-        const n = V(Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b));
-        const q = new T3.CylinderGeometry(0.09, 0.12, 0.05, 6);
-        q.applyQuaternion(new T3.Quaternion().setFromUnitVectors(V(0, 1, 0), n));
-        q.translate(n.x * 0.37, 0.4 + n.y * 0.31, n.z * 0.37 - 0.06);
-        p.push([q, '#38b07c']);
+      // 부채꼬리
+      p.push([taperTube([[0, 0.3, -0.15], [0, 0.32, -0.32], [0, 0.46, -0.46], [0, 0.62, -0.5]], 0.045, 0.022, { tubular: 12, radial: 6 }), goldF]);
+      p.push([sp(0.05, 0, 0.65, -0.51, 1, 1.25, 0.7), teal]);
+      for (const s of [-1, 1]) {
+        p.push([taperTube([[s * 0.05, 0.28, -0.14], [s * 0.15, 0.3, -0.3], [s * 0.22, 0.44, -0.42], [s * 0.2, 0.58, -0.45]], 0.04, 0.018, { tubular: 12, radial: 6 }), flame]);
+        p.push([sp(0.042, s * 0.195, 0.6, -0.455, 1, 1.25, 0.7), teal]);
       }
-      for (const s of [-1, 1]) p.push([sp(0.1, s * 0.3, 0.2, 0.2), '#5cc48c'], [sp(0.1, s * 0.3, 0.2, -0.22), '#5cc48c']);
-      p.push([tube([[0.3, 0.24, -0.28], [0.42, 0.42, 0], [0.2, 0.74, -0.12], [-0.14, 0.78, -0.22], [-0.24, 0.95, -0.12], [-0.18, 1.08, 0.02]], 0.05), '#e2402a'], [sp(0.08, -0.18, 1.1, 0.05, 0.95, 0.8, 1.3), '#e2402a'], [sp(0.018, -0.225, 1.13, 0.12), W0], [sp(0.018, -0.135, 1.13, 0.12), W0]);
+    } else if (kind === 2) { // 백호 — 줄무늬와 금목걸이를 두른 앉은 흰 호랑이
+      const W = '#fffaf0', stripe = '#1d1512', pink = '#f08a94', amber = '#f4a93c';
+      p.push([lathe([[0.001, 0.2], [0.2, 0.21], [0.275, 0.32], [0.27, 0.46], [0.22, 0.59], [0.16, 0.71], [0.001, 0.73]], 24), W]);
+      // 몸통을 감는 줄무늬 띠 (3줄)
+      for (const [y0, y1, rz, ry] of [[0.335, 0.375, 0.12, 0.2], [0.415, 0.455, -0.1, -0.15], [0.5, 0.535, 0.09, 0.25]]) {
+        const rr = y => y < 0.32 ? 0.275 : y < 0.46 ? 0.27 : y < 0.59 ? 0.22 : 0.16;
+        const band = lathe([[rr(y0) * 1.012, y0], [rr(y1) * 1.012, y1]], 24).rotateZ(rz).rotateY(ry);
+        p.push([band, stripe]);
+      }
+      p.push([cn(0.105, 0.2, 0, 0.57, 0.25, Math.PI, 0, 0.6, 8), W]);         // 가슴털
+      for (const s of [-1, 1]) {
+        p.push([cyl(0.06, 0.075, 0.3, s * 0.12, 0.36, 0.235), W]);            // 앞다리
+        p.push([sp(0.085, s * 0.12, 0.225, 0.285, 1.1, 0.7, 1.3), W]);        // 앞발
+        for (let k = -1; k <= 1; k++) p.push([sp(0.017, s * 0.12 + k * 0.04, 0.2, 0.375, 0.7, 0.7, 0.7), stripe]);
+      }
+      // 머리
+      p.push([sp(0.2, 0, 0.92, 0.04, 1.08, 0.96, 1.0), W]);
+      for (const s of [-1, 1]) p.push([sp(0.095, s * 0.17, 0.85, 0.06, 1, 1, 0.95), W]);
+      p.push([sp(0.1, 0, 0.85, 0.2, 1.15, 0.82, 0.85), W]);
+      p.push([cn(0.04, 0.055, 0, 0.885, 0.275, Math.PI / 2, 0, 0.8, 3), pink]);
+      p.push([sp(0.03, 0, 0.782, 0.245, 1.5, 0.4, 0.5), stripe]);
+      for (const s of [-1, 1]) {
+        p.push([sp(0.05, s * 0.092, 0.95, 0.212, 1.15, 0.85, 0.5), stripe]);
+        p.push([sp(0.032, s * 0.092, 0.95, 0.235, 1, 1, 0.5), amber]);
+        p.push([sp(0.012, s * 0.092 - 0.013, 0.966, 0.255), '#ffffff']);
+        p.push([bx(0.085, 0.02, 0.025, s * 0.095, 1.015, 0.212, 0, 0, -s * 0.22), stripe]);
+        p.push([cn(0.085, 0.16, s * 0.17, 1.115, 0.0, -0.08, -s * 0.3, 0.55, 8), W]);
+        p.push([cn(0.05, 0.1, s * 0.17, 1.1, 0.035, -0.08, -s * 0.3, 0.45, 6), pink]);
+        p.push([sp(0.022, s * 0.208, 0.87, 0.075, 0.35, 0.85, 1.5, 0, 0, s * 0.35), stripe]);
+        p.push([sp(0.022, s * 0.205, 0.8, 0.075, 0.35, 0.8, 1.3, 0, 0, s * 0.2), stripe]);
+      }
+      // 이마 무늬
+      p.push([bx(0.115, 0.018, 0.018, 0, 1.072, 0.175), stripe]);
+      p.push([bx(0.09, 0.018, 0.018, 0, 1.02, 0.207), stripe]);
+      p.push([bx(0.018, 0.085, 0.018, 0, 1.05, 0.196), stripe]);
+      // 금목걸이 + 방울
+      g.push([ring(0.185, 0.03, 0, 0.72, 0.02), '#fff']);
+      g.push([sp(0.055, 0, 0.675, 0.2), '#fff']);
+      // 꼬리
+      const tailPts = [[0.06, 0.25, -0.24], [0.20, 0.30, -0.36], [0.30, 0.48, -0.36], [0.25, 0.66, -0.28]];
+      p.push([taperTube(tailPts, 0.06, 0.03, { tubular: 14, radial: 7 }), W]);
+      const tailCurve = new T3.CatmullRomCurve3(tailPts.map(q => V(...q)));
+      for (const t of [0.35, 0.6, 0.86]) { const q = tailCurve.getPointAt(t); p.push([sp(lerp(0.06, 0.03, t) * 1.2, q.x, q.y, q.z), stripe]); }
+    } else { // 현무 — 등껍질에 금빛 마름모를 박고 뱀이 감긴 거북
+      const em = '#5cc48c', emD = '#2f8f66', shellC = '#4c1d95', snakeC = '#e2402a';
+      p.push([new T3.CylinderGeometry(0.31, 0.33, 0.08, 24).scale(1, 1, 1.15).translate(0, 0.24, -0.02), '#e8d9a0']);
+      p.push([new T3.SphereGeometry(0.31, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.78, 1.15).translate(0, 0.27, -0.02), shellC]);
+      // 등껍질 금빛 문양
+      g.push([cyl(0.075, 0.085, 0.035, 0, 0.505, -0.02, 6), '#fff']);
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + 0.26, th = 0.95;
+        const px = 0.31 * Math.sin(th) * Math.cos(a), py = 0.27 + 0.242 * Math.cos(th), pz = -0.02 + 0.356 * Math.sin(th) * Math.sin(a);
+        const n = V(Math.sin(th) * Math.cos(a) / 0.31, Math.cos(th) / 0.242, Math.sin(th) * Math.sin(a) / 0.356).normalize();
+        const q = new T3.CylinderGeometry(0.05, 0.06, 0.035, 6);
+        q.applyQuaternion(new T3.Quaternion().setFromUnitVectors(V(0, 1, 0), n));
+        q.translate(px, py, pz);
+        g.push([q, '#fff']);
+      }
+      // 다리 네 개
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        p.push([cyl(0.07, 0.09, 0.2, sx * 0.235, 0.23, sz * 0.22 - 0.02, 8), em]);
+        p.push([sp(0.085, sx * 0.245, 0.19, sz * 0.25 - 0.02, 1, 0.55, 1.15), em]);
+      }
+      // 꼬리
+      p.push([cn(0.055, 0.17, 0, 0.27, -0.43, -Math.PI / 2, 0, 0.9, 6), em]);
+      // 목·머리
+      p.push([taperTube([[0, 0.33, 0.2], [0, 0.42, 0.34], [0, 0.5, 0.45]], 0.085, 0.07, { tubular: 10, radial: 8 }), em]);
+      p.push([sp(0.115, 0, 0.53, 0.5, 1.0, 0.85, 1.12), em]);
+      p.push([sp(0.06, 0, 0.495, 0.585, 1.2, 0.6, 0.7), emD]);
+      for (const s of [-1, 1]) {
+        p.push(...eyeParts(s * 0.06, 0.565, 0.555, 0.042));
+        p.push([sp(0.013, s * 0.03, 0.535, 0.635), K0]);
+      }
+      // 등껍질을 감고 오르는 뱀
+      const sn = new T3.CatmullRomCurve3([V(0.18, 0.34, -0.22), V(0.35, 0.47, -0.13), V(0.27, 0.63, -0.02), V(0.04, 0.79, -0.11), V(-0.12, 0.95, -0.02), V(-0.07, 1.06, 0.11)]);
+      p.push([taperTube(sn, 0.07, 0.05, { tubular: 22, radial: 8 }), snakeC]);
+      p.push([sp(0.085, -0.055, 1.09, 0.15, 1.0, 0.75, 1.3), snakeC]);
+      p.push([sp(0.04, -0.055, 1.085, 0.24, 1.15, 0.55, 0.5), '#ffd27a']);
+      for (const s of [-1, 1]) {
+        p.push([sp(0.03, -0.055 + s * 0.05, 1.115, 0.17, 0.8, 1, 0.6), W0]);
+        p.push([sp(0.015, -0.055 + s * 0.05, 1.115, 0.195), K0]);
+      }
+      g.push([cn(0.012, 0.09, -0.055, 1.06, 0.3, Math.PI / 2, 0, 0.5, 4), '#fff']);
     }
     return [mergeParts(p), mergeParts(g)];
   }
@@ -887,6 +1062,14 @@ export function createScene(canvas) {
   const tokenGroup = new T3.Group();
   floatGroup.add(tokenGroup);
   let tokens = []; // tokens[teamId][pieceId]
+  // 말 발밑 접지 그림자 (입체감)
+  const blobTex = makeTex(96, 96, (x, w) => {
+    const gr = x.createRadialGradient(w / 2, w / 2, 2, w / 2, w / 2, w / 2);
+    gr.addColorStop(0, 'rgba(8,3,2,0.72)'); gr.addColorStop(0.55, 'rgba(8,3,2,0.38)'); gr.addColorStop(1, 'rgba(8,3,2,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, w, w);
+  }, { redraw: false });
+  const blobGeo = new T3.PlaneGeometry(1.12, 1.12).rotateX(-Math.PI / 2);
+  const blobMat = new T3.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false });
 
   function buildTokens(state) {
     for (const arr of tokens) for (const tk of arr) tokenGroup.remove(tk);
@@ -898,7 +1081,9 @@ export function createScene(canvas) {
         const body = new T3.Mesh(GUARDIAN[kind][0], cerMat);
         const gold = new T3.Mesh(GUARDIAN[kind][1], tokenGoldMat);
         body.castShadow = true; gold.castShadow = true;
-        tk.add(body, gold);
+        const blob = new T3.Mesh(blobGeo, blobMat);
+        blob.position.y = 0.012; blob.renderOrder = 1;
+        tk.add(body, gold, blob);
         tk.userData.token = { teamId: team.id, pieceId: piece.id };
         tokenGroup.add(tk);
         arr.push(tk);
@@ -937,6 +1122,26 @@ export function createScene(canvas) {
     return [n.x, TOP + (isSpecialNode(nodeId) ? TILE_H : 0) + layer * STACK_DY, n.z];
   }
 
+  /** 판 위 말이 향할 방향(걸어온 길의 진행 방향, 모르면 앞으로 갈 칸 방향) */
+  function tokenYawFor(piece) {
+    const cur = NODES[piece.nodeId];
+    if (!cur) return 0;
+    if (piece.prevNodeId !== null && piece.prevNodeId !== undefined && Number(piece.prevNodeId) !== Number(piece.nodeId)) {
+      const pv = NODES[piece.prevNodeId];
+      if (pv) {
+        const dx = cur.x - pv.x, dz = cur.z - pv.z;
+        if (Math.hypot(dx, dz) > 1e-4) return Math.atan2(dx, dz);
+      }
+    }
+    const nxt = getForwardChain(piece.nodeId, piece.hasLeftStart === true)[0];
+    if (typeof nxt === 'number' && NODES[nxt]) {
+      const nn = NODES[nxt];
+      const dx = nn.x - cur.x, dz = nn.z - cur.z;
+      if (Math.hypot(dx, dz) > 1e-4) return Math.atan2(dx, dz);
+    }
+    return Math.atan2(GOAL_POS[0] - cur.x, GOAL_POS[2] - cur.z);
+  }
+
   function syncTokens(state) {
     for (const team of state.teams) {
       const arr = tokens[team.id];
@@ -950,7 +1155,7 @@ export function createScene(canvas) {
         tk.position.set(x, y, z);
         tk.scale.set(1, 1, 1);
         if (piece.status === 'waiting') tk.rotation.set(0, Math.atan2(-x, -z), 0);
-        else tk.rotation.set(0, 0, 0);
+        else tk.rotation.set(0, tokenYawFor(piece), 0);
       }
     }
   }
@@ -1083,7 +1288,7 @@ export function createScene(canvas) {
       g.computeVertexNormals();
       return g;
     };
-    const barkMat = std({ map: barkTex.clone(), roughness: 0.55 });
+    const barkMat = new T3.MeshPhysicalMaterial({ map: barkTex.clone(), roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.7 });
     barkMat.map.center.set(0.5, 0.5); barkMat.map.rotation = Math.PI / 2; barkMat.map.needsUpdate = true;
     const capMat = std({ color: '#e8bf7c', roughness: 0.6, side: T3.DoubleSide });
     for (let i = 0; i < 4; i++) {
@@ -1323,7 +1528,8 @@ export function createScene(canvas) {
       const r = 12.5 + rnd(0, 9);
       const g = buildLantern(LCOLORS[i % LCOLORS.length]);
       g.position.set(Math.cos(a) * r, WATER_Y + 0.1, Math.sin(a) * r * 0.8 - 2);
-      g.scale.setScalar(rnd(0.85, 1.35));
+      g.scale.setScalar(rnd(1.05, 1.6));
+      const refl = glowSprite(LCOLORS[i % LCOLORS.length], 1.9); refl.position.y = -0.12; refl.material.opacity = 0.22; g.add(refl);
       scene.add(g);
       lanterns.push({ g, a, r, ph: rnd(0, 6.28), spd: rnd(0.015, 0.04) * (i % 2 ? 1 : -1) });
     }
@@ -1335,13 +1541,13 @@ export function createScene(canvas) {
     fitDist: 26, insets: { l: 0, t: 0, r: 1, b: 1 }, dirty: true,
     punch: 0, shake: 0, activeTeams: 2,
   };
-  const cine = { mix: 0, mixT: 0, zoom: 1, zoomT: 1, pitch: 0.55, pitchT: 0.55, focus: BOARD_LOOK.clone() };
+  const cine = { mix: 0, mixT: 0, zoom: 1, zoomT: 1, pitch: 0.74, pitchT: 0.74, focus: BOARD_LOOK.clone() };
   let framePts = [];
   function rebuildFramePts(activeTeams) {
     cam.activeTeams = activeTeams;
     const pts = [];
     const PB = 5.7;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { pts.push(V(sx * PB, 0.5, sz * PB)); pts.push(V(sx * PB, -1.0, sz * PB)); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { pts.push(V(sx * PB, 0.6, sz * PB)); pts.push(V(sx * PB, -1.02, sz * PB)); pts.push(V(sx * 4.98, 0.9, sz * 4.98)); }
     // 멍석
     pts.push(V(-MAT_R, MAT_Y, MAT_Z + MAT_R), V(MAT_R, MAT_Y, MAT_Z + MAT_R), V(-MAT_R, MAT_Y + 0.5, MAT_Z - MAT_R), V(MAT_R, MAT_Y + 0.5, MAT_Z - MAT_R));
     // 완주문
@@ -1363,7 +1569,7 @@ export function createScene(canvas) {
     const w = window.innerWidth, h = window.innerHeight;
     const tall = w / h < 1.1;
     camera.aspect = w / h;
-    camera.fov = tall ? 44 : 40;
+    camera.fov = tall ? 47 : 42;
     camera.clearViewOffset();
     camera.updateProjectionMatrix();
     const yaw = cam.yawT, pitch = Math.min(1.42, cam.pitchT + tallExtra());
@@ -1401,7 +1607,7 @@ export function createScene(canvas) {
     if (!cfg) { cine.mixT = 0; cine.zoomT = 1; cine.pitchT = DEFAULT_PITCH; return; }
     if (cfg.target) cine.focus.set(cfg.target[0], cfg.target[1], cfg.target[2]);
     cine.zoomT = cfg.zoom ?? 1.3;
-    cine.pitchT = cfg.pitch ?? 0.54;
+    cine.pitchT = cfg.pitch ?? 0.74;
     cine.mixT = 1;
   }
   function punch(v) { cam.punch = Math.max(cam.punch, v); }
